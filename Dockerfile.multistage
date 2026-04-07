@@ -1,0 +1,36 @@
+# Etapa 1: Builder (solo para compilar)
+FROM python:3.11-alpine AS builder
+
+# Instala dependencias de compilación
+RUN apk add --no-cache gcc musl-dev linux-headers
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Etapa 2: Imagen final (ligera)
+FROM python:3.11-alpine
+
+WORKDIR /app
+
+# Copia solo las dependencias instaladas desde el builder
+COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+COPY --from=builder /usr/local/bin /usr/local/bin
+
+# Copia el código de la aplicación
+COPY app.py .
+
+# Crea directorio para descargas
+RUN mkdir -p /app/downloads
+
+# Crea usuario no-root
+RUN adduser -D appuser && chown -R appuser /app
+USER appuser
+
+EXPOSE 5000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:5000')" || exit 1
+
+CMD ["python", "app.py"]
